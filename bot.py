@@ -145,43 +145,26 @@ async def build_rank_card(guild: discord.Guild, user: discord.Member, theme: str
     return discord.File(buf, "rank.png")
 
 
-class ThemeSelect(discord.ui.Select):
-    def __init__(self, owner_id: int, current: str):
-        self.owner_id = owner_id
-        options = [
-            discord.SelectOption(label=name, value=key, emoji=emoji, default=(key == current))
-            for key, (name, emoji, *_rest) in THEMES.items()
-        ]
-        super().__init__(placeholder="カードのデザインを選ぶ", options=options)
-
-    async def callback(self, inter: discord.Interaction):
-        if inter.user.id != self.owner_id:
-            await inter.response.send_message("このメニューは本人しか使えないよ！", ephemeral=True)
-            return
-        theme = self.values[0]
-        set_theme(self.owner_id, theme)
-        await inter.response.defer()
-        file = await build_rank_card(inter.guild, inter.user, theme)
-        await inter.edit_original_response(attachments=[file], view=ThemeView(self.owner_id, theme))
-
-
-class ThemeView(discord.ui.View):
-    def __init__(self, owner_id: int, current: str):
-        super().__init__(timeout=180)
-        self.add_item(ThemeSelect(owner_id, current))
-
-
 @bot.tree.command(name="rank", description="テキストレベルとVCレベルをカードで見る")
 @app_commands.describe(user="見たい人（空なら自分）")
 async def rank(inter: discord.Interaction, user: discord.Member | None = None):
     user = user or inter.user
     await inter.response.defer()
-    theme = get_theme(user.id)
-    file = await build_rank_card(inter.guild, user, theme)
-    if user.id == inter.user.id:
-        await inter.followup.send(file=file, view=ThemeView(user.id, theme))
-    else:
-        await inter.followup.send(file=file)
+    file = await build_rank_card(inter.guild, user, get_theme(user.id))
+    await inter.followup.send(file=file)
+
+
+@bot.tree.command(name="theme", description="ランクカードのデザインを選ぶ")
+@app_commands.describe(design="使いたいデザイン")
+@app_commands.choices(design=[
+    app_commands.Choice(name=f"{emoji} {name}", value=key)
+    for key, (name, emoji, *_rest) in THEMES.items()
+])
+async def theme(inter: discord.Interaction, design: app_commands.Choice[str]):
+    set_theme(inter.user.id, design.value)
+    await inter.response.defer(ephemeral=True)
+    file = await build_rank_card(inter.guild, inter.user, design.value)
+    await inter.followup.send(f"カードのデザインを **{design.name}** にしたよ！", file=file, ephemeral=True)
 
 
 @bot.tree.command(name="top", description="レベルランキング")
