@@ -145,7 +145,8 @@ async def build_rank_card(guild: discord.Guild, user: discord.Member, theme: str
     return discord.File(buf, "rank.png")
 
 
-@bot.tree.command(name="rank", description="テキストレベルとVCレベルをカードで見る")
+@bot.tree.command(name="ランク", description="テキストレベルとVCレベルをカードで見る")
+@app_commands.rename(user="ユーザー")
 @app_commands.describe(user="見たい人（空なら自分）")
 async def rank(inter: discord.Interaction, user: discord.Member | None = None):
     user = user or inter.user
@@ -154,7 +155,8 @@ async def rank(inter: discord.Interaction, user: discord.Member | None = None):
     await inter.followup.send(file=file)
 
 
-@bot.tree.command(name="theme", description="ランクカードのデザインを選ぶ")
+@bot.tree.command(name="デザイン", description="ランクカードのデザインを選ぶ")
+@app_commands.rename(design="デザイン")
 @app_commands.describe(design="使いたいデザイン")
 @app_commands.choices(design=[
     app_commands.Choice(name=f"{emoji} {name}", value=key)
@@ -167,14 +169,8 @@ async def theme(inter: discord.Interaction, design: app_commands.Choice[str]):
     await inter.followup.send(f"カードのデザインを **{design.name}** にしたよ！", file=file, ephemeral=True)
 
 
-@bot.tree.command(name="top", description="レベルランキング")
-@app_commands.describe(kind="どっちのランキング？")
-@app_commands.choices(kind=[
-    app_commands.Choice(name="💬 テキスト", value="text"),
-    app_commands.Choice(name="🎙️ VC", value="vc"),
-])
-async def top(inter: discord.Interaction, kind: app_commands.Choice[str]):
-    col = "text_xp" if kind.value == "text" else "vc_xp"
+async def send_ranking(inter: discord.Interaction, kind: str):
+    col = "text_xp" if kind == "text" else "vc_xp"
     rows = db.execute(f"SELECT user_id, {col}, chars, vc_minutes FROM users "
                       f"WHERE guild_id=? AND {col}>0 ORDER BY {col} DESC LIMIT 10",
                       (inter.guild.id,)).fetchall()
@@ -183,12 +179,21 @@ async def top(inter: discord.Interaction, kind: app_commands.Choice[str]):
     for i, (uid, xp, chars, mins) in enumerate(rows):
         lv = level_from_xp(xp)[0]
         mark = medals[i] if i < 3 else f"`{i+1}.`"
-        extra = f"{chars:,}文字" if kind.value == "text" else fmt_minutes(mins)
+        extra = f"{chars:,}文字" if kind == "text" else fmt_minutes(mins)
         lines.append(f"{mark} <@{uid}> — **Lv.{lv}**（{extra}）")
-    e = discord.Embed(title=f"{kind.name} ランキング",
-                      description="\n".join(lines) or "まだ誰もいないよ",
-                      color=0xFEE75C)
+    title = "💬 テキストランキング" if kind == "text" else "🎙️ VCランキング"
+    e = discord.Embed(title=title, description="\n".join(lines) or "まだ誰もいないよ", color=0xFEE75C)
     await inter.response.send_message(embed=e, allowed_mentions=discord.AllowedMentions.none())
+
+
+@bot.tree.command(name="テキストランキング", description="テキストレベルの上位10人")
+async def text_ranking(inter: discord.Interaction):
+    await send_ranking(inter, "text")
+
+
+@bot.tree.command(name="vcランキング", description="VCレベルの上位10人")
+async def vc_ranking(inter: discord.Interaction):
+    await send_ranking(inter, "vc")
 
 
 bot.run(TOKEN)
