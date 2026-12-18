@@ -23,7 +23,7 @@ VC_XP_PER_MIN = 8         # VC 1分あたりのXP
 
 def xp_for_next(level: int) -> int:
     """level → level+1 に必要なXP"""
-    return 5 * level * level + 50 * level + 100
+    return 4 * level * level + 40 * level + 40
 
 
 def level_from_xp(total: int):
